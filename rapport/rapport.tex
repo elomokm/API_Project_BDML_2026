@@ -1,0 +1,558 @@
+% Rapport du projet de synthèse : messagerie instantanée entre deux appareils.
+% Compilation (depuis le dossier rapport/) : tectonic rapport.tex
+% Moteur XeLaTeX (polices Unicode) ; xelatex rapport.tex fonctionne aussi.
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\usepackage[french]{babel}
+\frenchsetup{StandardItemLabels=true}
+\addto\captionsfrench{\renewcommand{\tablename}{Tableau}}
+
+\usepackage[a4paper,margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[font=small,labelfont=bf,labelsep=colon,tableposition=top]{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,shapes.geometric,fit,backgrounds,calc}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue!50!black,citecolor=black]{hyperref}
+
+\hypersetup{
+  pdftitle={Messagerie instantanée entre deux appareils},
+  pdfauthor={Elom Okoumassoun},
+}
+
+\definecolor{ardoise}{HTML}{334155}
+\definecolor{sarcelle}{HTML}{0F766E}
+\definecolor{indigo}{HTML}{4338CA}
+\definecolor{rouge}{HTML}{DC2626}
+
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\hyphenation{Java-Script}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  rulecolor=\color{black!25},
+  backgroundcolor=\color{black!3},
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  aboveskip=0.8em,
+  belowskip=0.8em,
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Messagerie instantanée entre deux appareils}
+\fancyhead[R]{\small API et Web Services}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Capture du téléphone : figures/telephone.png ou .jpg, sinon un cadre à remplacer.
+\newcommand{\capturetelephone}[1]{%
+  \IfFileExists{figures/telephone.png}{\includegraphics[height=#1]{figures/telephone.png}}{%
+  \IfFileExists{figures/telephone.jpg}{\includegraphics[height=#1]{figures/telephone.jpg}}{%
+  \fbox{\parbox[c][#1][c]{0.9\linewidth}{\centering\footnotesize
+    Capture du téléphone à placer dans \texttt{figures/\allowbreak telephone.png}}}}}}
+
+\begin{document}
+
+\thispagestyle{plain}
+\begin{center}
+  {\small Module API et Web Services \textperiodcentered{} EFREI \textperiodcentered{} Cycle ingénieur BDML (ING2)}\\[1.6em]
+  {\LARGE\bfseries Messagerie instantanée entre deux appareils}\\[0.6em]
+  {\large Rapport du projet de synthèse}\\[1.2em]
+  Elom \textsc{Okoumassoun}\\[0.3em]
+  {\small Enseignant : Ralph Bou Nader \quad\textperiodcentered\quad Décembre 2026}\\[0.2em]
+  {\small Code source : \url{https://github.com/elomokm/API_Project_BDML_2026}}
+\end{center}
+\vspace{1.2em}
+
+\section{Introduction}
+
+L'objectif de ce projet était de construire une messagerie complète, du serveur jusqu'aux
+interfaces, qui permette à deux appareils bien distincts, un téléphone et un ordinateur, de
+s'échanger des messages en temps réel. Les deux appareils ne se parlent jamais directement.
+Tout passe par un serveur central, qui reçoit chaque message, l'enregistre en base, puis le
+transmet au destinataire s'il est connecté.
+
+Toutes les exigences de l'énoncé sont couvertes : création de compte et connexion par JWT,
+API REST protégée, canal WebSocket authentifié, messages conservés dans PostgreSQL et deux
+clients distincts, une page pensée pour le téléphone et une pour l'ordinateur. J'ai ajouté
+deux fonctionnalités bonus, l'accusé de réception (envoyé, livré, lu) et l'indicateur
+\og en train d'écrire\fg{}. Tout au long du projet, j'ai noté chaque choix technique dans une
+courte fiche de décision, avec les options que j'avais écartées. Il y en a dix-huit, et ce
+rapport en reprend l'essentiel.
+
+\section{Architecture générale}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  >={Stealth[length=2.6mm,width=2.2mm]},
+  appareil/.style={draw, rounded corners=5pt, line width=0.9pt, align=center,
+                   text width=4.2cm, minimum height=1.9cm, inner sep=5pt},
+  module/.style={draw, rounded corners=4pt, align=center, text width=4.4cm,
+                 inner sep=5pt, fill=white},
+  rest/.style={<->, line width=0.8pt, draw=ardoise},
+  ws/.style={<->, line width=1.5pt, draw=sarcelle},
+  etiquette/.style={font=\footnotesize, align=center},
+]
+  % Les deux appareils
+  \node[appareil, draw=sarcelle, fill=sarcelle!6] (A) at (-5,0)
+    {\textbf{\color{sarcelle!80!black}Appareil A : téléphone}\\[2pt]
+     Client mobile\\ {\footnotesize HTML, CSS, JavaScript}};
+  \node[appareil, draw=indigo, fill=indigo!6] (B) at (5,0)
+    {\textbf{\color{indigo}Appareil B : ordinateur}\\[2pt]
+     Client bureau\\ {\footnotesize HTML, CSS, JavaScript}};
+  \draw[rouge, dashed, line width=0.9pt] (A.east) -- (B.west)
+    node[midway, above, etiquette, text=rouge] {aucune communication\\directe};
+
+  % Le serveur et ses deux portes d'entrée
+  \node[font=\bfseries] (titre) at (0,-3.3) {Serveur central (Spring Boot, port 8080)};
+  \node[module, draw=ardoise!60] (api) at (-2.6,-4.55)
+    {\textbf{API REST} \texttt{/api/}\ldots\\[1pt]
+     {\footnotesize comptes, login (JWT)\\ utilisateurs et statut\\ historique paginé}};
+  \node[module, draw=sarcelle] (canal) at (2.6,-4.55)
+    {\textbf{\color{sarcelle}WebSocket} \texttt{/ws/messages}\\[1pt]
+     {\footnotesize JWT vérifié au handshake\\ registre des connexions\\ enregistrer, puis retransmettre}};
+  \begin{scope}[on background layer]
+    \node[draw=ardoise, line width=1.1pt, rounded corners=6pt, fill=ardoise!4,
+          inner sep=8pt, fit=(titre)(api)(canal)] (serveur) {};
+  \end{scope}
+
+  % Flux REST (requête, réponse) et WebSocket (push du serveur)
+  \draw[rest] ($(A.south)+(-1.2,0)$) -- ($(serveur.north)+(-4.6,0)$)
+    node[pos=0.62, left=2pt, etiquette] {\textbf{REST}\\requête, réponse};
+  \draw[ws] ($(A.south)+(1.3,0)$) -- ($(serveur.north)+(-3.0,0)$)
+    node[pos=0.45, right=8pt, etiquette] {\textbf{\color{sarcelle}WebSocket}\\push du serveur};
+  \draw[ws] ($(B.south)+(-1.3,0)$) -- ($(serveur.north)+(3.0,0)$)
+    node[pos=0.45, left=8pt, etiquette] {\textbf{\color{sarcelle}WebSocket}\\push du serveur};
+  \draw[rest] ($(B.south)+(1.2,0)$) -- ($(serveur.north)+(4.6,0)$)
+    node[pos=0.62, right=2pt, etiquette] {\textbf{REST}\\requête, réponse};
+
+  % La base
+  \node[cylinder, shape border rotate=90, aspect=0.22, draw=ardoise, line width=0.9pt,
+        fill=ardoise!10, minimum width=4.6cm, minimum height=1.5cm, align=center]
+        (base) at (0,-7.9)
+    {\textbf{PostgreSQL (Docker)}\\ {\footnotesize utilisateurs, messages et états}};
+  \draw[<->, line width=1pt, draw=ardoise] (serveur.south) -- (base.north)
+    node[midway, right=3pt, etiquette] {JDBC (Spring Data JPA)};
+
+\end{tikzpicture}
+\caption{Architecture du système. Les deux appareils ne se parlent jamais : tout transite par
+le serveur.}
+\label{fig:archi}
+\end{figure}
+
+Le système tient en trois morceaux. Les deux clients sont de simples pages HTML et
+JavaScript, sans framework, chacune dans son propre dossier. Un petit serveur de fichiers les
+distribue sur le port 8081, puis tout se passe dans le navigateur, qui appelle directement
+l'API. Le serveur est une application Spring Boot~4 (Java~17) qui expose l'API REST et le
+canal WebSocket sur le port 8080. La base est un PostgreSQL~17 lancé avec Docker Compose. Ses
+données sont stockées dans un volume nommé, ce qui permet de supprimer ou de recréer le
+conteneur sans les perdre.
+
+Pour répartir les opérations entre REST et WebSocket, j'ai suivi l'énoncé. Le
+tableau~\ref{tab:repartition} reprend cette répartition, avec la raison de chaque choix.
+
+\begin{table}[ht]
+\centering\small
+\caption{Répartition des opérations entre REST et WebSocket.}
+\label{tab:repartition}
+\begin{tabularx}{\linewidth}{@{}P{4.6cm}P{2.3cm}L@{}}
+\toprule
+Opération & Canal & Justification \\
+\midrule
+Création de compte, connexion & REST (POST) & Échange ponctuel en requête et réponse, la connexion renvoie un jeton. \\
+Liste des utilisateurs et statut & REST (GET) & Consultation ponctuelle d'un état. \\
+Historique d'une conversation & REST (GET) & Ressource identifiable par une URL (voir section~\ref{sec:historique}). \\
+Envoi et réception des messages & WebSocket & Bidirectionnel et rapide : le serveur pousse le message sans requête préalable. \\
+Accusés, lecture, saisie, présence & WebSocket & Événements courts et fréquents, à transmettre immédiatement. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[ht]
+\centering\small
+\caption{Pile technique retenue.}
+\label{tab:pile}
+\begin{tabularx}{\linewidth}{@{}P{2.6cm}P{4.9cm}L@{}}
+\toprule
+Composant & Choix & Raison principale \\
+\midrule
+Serveur & Spring Boot 4.1.1, Java 17, Maven & Écosystème du cours, réutilisation du TP2 (JWT, structure en couches). \\
+Base de données & PostgreSQL 17 dans Docker, Spring Data JPA & Base et serveur distincts comme sur le schéma, environnement reproductible. \\
+Temps réel & WebSocket brut (sans STOMP) & Le format JSON de l'énoncé est le protocole, le routage reste visible dans le code. \\
+Clients & HTML, CSS, JavaScript sans dépendance & Chaque appel \texttt{fetch} et chaque message WebSocket se lit tel quel. \\
+Tests & JUnit, MockMvc, Testcontainers, Postman & Tests automatisés sur un vrai PostgreSQL pour les points critiques. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Modèle de données et persistance}
+
+Je suis parti du modèle donné dans l'énoncé, \texttt{utilisateur(id, username, mot\_de\_passe)}
+et \texttt{message(id, expediteur\_id, destinataire\_id, contenu, date\_envoi)}. Je lui ai
+seulement ajouté un champ \texttt{etat} (\texttt{ENVOYE}, \texttt{LIVRE} ou \texttt{LU}), dont
+j'avais besoin pour gérer les destinataires hors ligne et pour le bonus d'accusé de réception.
+
+Les identifiants sont des nombres générés par la base, comme dans l'exemple de l'énoncé. J'ai
+hésité avec des UUID, puisqu'un identifiant numérique se devine facilement. Ce n'est pas un
+problème ici, car ce qui protège les données, c'est le jeton : connaître l'identifiant de
+quelqu'un ne donne accès à rien.
+
+J'ai voulu que la base garantisse elle-même la cohérence des données, sans compter uniquement
+sur le code Java. Le username est déclaré \texttt{UNIQUE}, les messages pointent vers les
+utilisateurs par des clés étrangères, les champs obligatoires sont \texttt{NOT NULL} et une
+contrainte \texttt{CHECK} limite les valeurs possibles de l'état. Si deux personnes créent le
+compte \og alice\fg{} au même instant, une seule inscription peut réussir, quoi que fasse le
+code.
+
+La date d'envoi est toujours fixée par le serveur, à un seul endroit du code, avec une horloge
+réglée sur le fuseau Europe/Paris. Une date envoyée par le client n'est jamais utilisée. Le
+schéma, lui, est écrit à la main dans \texttt{schema.sql}, avec deux index : l'un pour
+l'historique d'une conversation, l'autre pour retrouver les messages en attente d'un
+destinataire. Hibernate se contente de vérifier qu'il correspond aux entités Java, et refuse
+de démarrer au moindre écart.
+
+\section{API REST}
+
+\begin{table}[ht]
+\centering\small
+\caption{Endpoints exposés.}
+\label{tab:endpoints}
+\begin{tabularx}{\linewidth}{@{}P{6.3cm}LcP{2.1cm}@{}}
+\toprule
+Méthode et URL & Rôle & Jeton & Codes \\
+\midrule
+\texttt{POST /api/comptes} & Créer un compte & non & 201, 400, 409 \\
+\texttt{POST /api/auth/login} & S'authentifier, recevoir un JWT & non & 200, 400, 401 \\
+\texttt{GET /api/utilisateurs} & Lister les utilisateurs et leur statut & oui & 200, 401 \\
+\texttt{GET /api/utilisateurs/\{id\}} & Consulter un utilisateur (cible de l'en-tête \texttt{Location}) & oui & 200, 401, 404 \\
+\texttt{GET /api/messages/\{utilisateurId\}} & Historique de ma conversation avec cet utilisateur & oui & 200, 400, 401, 404 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Pour les codes de retour, j'ai essayé de coller au sens de HTTP. La création d'un compte
+renvoie \texttt{201 Created} avec un en-tête \texttt{Location}, puisqu'une nouvelle ressource
+existe. Un username déjà pris renvoie \texttt{409 Conflict} : la requête est correcte, mais
+elle entre en conflit avec ce que le serveur contient déjà. Toutes les erreurs ont le même
+format, \texttt{ProblemDetail} (RFC~9457), avec la liste des champs invalides quand il y en a.
+Aucun détail interne, comme une trace Java ou une requête SQL, ne sort du serveur.
+
+Les réponses passent par des DTO, des records Java remplis à la main. L'entité
+\texttt{Utilisateur} n'est donc jamais transformée directement en JSON, et l'empreinte du mot
+de passe ne peut pas fuir par erreur. Les données reçues sont vérifiées avec Bean Validation :
+un username de 3 à 50~caractères sans espace, un mot de passe de 8 à 128~caractères.
+
+J'ai aussi soigné deux détails. Au login, un compte inexistant et un mauvais mot de passe
+donnent exactement la même réponse, dans le même temps. Quand le compte n'existe pas, le
+serveur calcule quand même une empreinte factice, pour qu'on ne puisse pas deviner quels
+usernames existent en mesurant le temps de réponse. L'historique, de son côté, est paginé avec
+un curseur (\texttt{?avant=<id>\&limite=50}) plutôt qu'avec des numéros de page. La pagination
+ne se décale donc pas quand de nouveaux messages arrivent pendant qu'on remonte la
+conversation.
+
+\section{Sécurité}
+
+\subsection{Mots de passe}
+
+J'ai choisi Argon2id, l'algorithme que l'OWASP recommande en premier, avec ses paramètres
+conseillés\footnote{OWASP, \emph{Password Storage Cheat Sheet} : Argon2id avec 19~Mio de
+mémoire, 2~itérations et un degré de parallélisme de 1.} : 19~Mio de mémoire, 2~itérations,
+1~fil et un sel aléatoire de 16~octets, différent pour chaque compte. Le mot de passe est
+haché et non chiffré. Un hachage ne se défait pas, donc même le serveur est incapable de
+retrouver un mot de passe. Et comme chaque calcul demande beaucoup de mémoire, une attaque qui
+essaierait des milliards de mots de passe en parallèle sur une carte graphique devient très
+coûteuse.
+
+\subsection{Jeton JWT}
+
+À la connexion, le serveur délivre un JWT signé en HS256. La clé de signature fait 256~bits
+et se trouve dans un fichier \texttt{.env} qui n'est jamais versionné. Le serveur refuse de
+démarrer si cette clé manque ou est trop courte, plutôt que de tourner avec une valeur par
+défaut. Le jeton contient l'identifiant de l'utilisateur, son username, sa date d'émission et
+son expiration, fixée à une heure. N'importe qui peut lire ce contenu, car il est seulement
+encodé en Base64, pas chiffré. Ce n'est pas gênant puisqu'il n'y a rien de secret dedans. En
+revanche, personne ne peut le modifier sans casser la signature.
+
+Côté serveur, un filtre que j'ai écrit lit l'en-tête \texttt{Authorization: Bearer}, vérifie
+la signature et la date d'expiration, puis enregistre l'utilisateur dans le contexte de Spring
+Security. Il n'y a ni session ni cookie, donc pas de protection CSRF à gérer. Une requête
+protégée qui arrive sans jeton valide reçoit un 401, accompagné de l'en-tête
+\texttt{WWW-Authenticate: Bearer}.
+
+\subsection{Canal WebSocket et origines}
+
+Le WebSocket ajoute une difficulté : dans un navigateur, on ne peut pas joindre d'en-tête
+\texttt{Authorization} à l'ouverture du canal. La solution la plus répandue consiste à mettre
+le jeton dans l'URL, mais il se retrouve alors dans les journaux du serveur et des proxys.
+J'ai préféré le faire passer dans l'en-tête
+\texttt{Sec-WebSocket-Protocol}\footnote{En-tête prévu pour négocier un sous-protocole
+(RFC~6455, section~1.9). Le navigateur exige que le serveur renvoie l'une des valeurs
+proposées.}, le seul que le navigateur laisse choisir :
+\texttt{new WebSocket(url, [\allowbreak"messagerie.v1", jeton])}. Le serveur vérifie le jeton
+pendant le handshake, répond 401 s'il n'est pas valide, et ne renvoie au client que
+\texttt{messagerie.v1}. L'identité vérifiée reste attachée à la connexion. Un utilisateur
+connecté en tant que~2 qui essaie d'envoyer un message au nom de~1 est donc refusé.
+
+Comme les pages (port 8081) et l'API (port 8080) n'ont pas la même origine, le navigateur
+bloque leurs échanges par défaut. Le serveur autorise donc explicitement l'origine des clients
+(CORS), uniquement sur le port 8081, en local et sur les réseaux privés. Le navigateur
+n'appliquant pas CORS au WebSocket, le serveur vérifie lui-même l'en-tête \texttt{Origin} au
+moment du handshake, avec la même liste.
+
+\section{Canal temps réel}
+
+\begin{table}[ht]
+\centering\small
+\caption{Protocole du canal. Le format de l'énoncé est respecté, complété par l'identifiant
+et l'état.}
+\label{tab:protocole}
+\begin{tabularx}{\linewidth}{@{}P{3.3cm}P{3.6cm}L@{}}
+\toprule
+Sens & Type & Champs \\
+\midrule
+client vers serveur & \texttt{message} & \texttt{destinataireId}, \texttt{contenu} \\
+client vers serveur & \texttt{accuse} & \texttt{messageId} (accusé de réception automatique) \\
+client vers serveur & \texttt{lu}, \texttt{saisie} & \texttt{messageId} pour la lecture, \texttt{destinataireId} et \texttt{actif} pour la saisie (bonus) \\
+serveur vers client & \texttt{message} & \texttt{id}, \texttt{expediteurId}, \texttt{destinataireId}, \texttt{contenu}, \texttt{dateEnvoi}, \texttt{etat} \\
+serveur vers client & \texttt{etat}, \texttt{saisie}, \texttt{presence} & changement d'état, indicateur de saisie, connexion d'un utilisateur \\
+serveur vers client & \texttt{erreur} & \texttt{code}, \texttt{message} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Voici, étape par étape, le trajet d'un message envoyé par A (identifiant~1) à B
+(identifiant~2). Les deux trames échangées ressemblent à ceci :
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}
+A vers serveur : {"type":"message","destinataireId":2,"contenu":"Bonjour !"}
+serveur vers B : {"type":"message","id":42,"expediteurId":1,"destinataireId":2,
+                  "contenu":"Bonjour !","dateEnvoi":"2026-12-13T20:23:05","etat":"ENVOYE"}
+\end{lstlisting}
+\end{minipage}
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item A envoie la première trame. Le serveur sait déjà qui est A grâce au handshake, et il
+        ignore une éventuelle date fournie par le client.
+  \item Le serveur vérifie le message. Il ne doit pas être vide, ne doit pas dépasser
+        2\,000~caractères, et doit viser un utilisateur qui existe et qui n'est pas A. Sinon,
+        A reçoit un message \texttt{erreur}, mais sa connexion reste ouverte.
+  \item Le message est enregistré en base avec l'heure du serveur et l'état \texttt{ENVOYE}.
+  \item Si B est en ligne, le serveur lui transmet la seconde trame sur toutes ses connexions.
+        Il la renvoie aussi à A, sur tous ses appareils, ce qui lui confirme l'enregistrement
+        et garde ses écrans synchronisés.
+  \item Le client de B répond automatiquement par un accusé de réception. Le message passe
+        alors à \texttt{LIVRE}, et A en est prévenu.
+\end{enumerate}
+
+Pour savoir à qui envoyer quoi, le serveur garde en mémoire un registre qui associe chaque
+utilisateur à ses connexions ouvertes. Ce registre sert aussi à la présence : un utilisateur
+est considéré comme connecté tant qu'il lui reste au moins une connexion, et chaque changement
+est signalé aux autres clients par un événement \texttt{presence}. Le garder en mémoire ne
+pose pas de problème, puisque les connexions qu'il décrit disparaissent de toute façon si le
+serveur s'arrête. Tout ce qui doit durer est en base. Un même utilisateur peut être connecté
+sur plusieurs appareils, les envois simultanés vers une même connexion sont mis en file, et
+une trame de plus de 16~Kio ferme la connexion avant même d'être lue.
+
+\section{Réponses aux questions de l'énoncé}
+
+\subsection{Pourquoi l'historique est-il exposé en REST plutôt qu'entièrement en WebSocket ?}
+\label{sec:historique}
+
+L'historique est une ressource au sens de REST : la conversation avec un utilisateur donné,
+accessible à une adresse fixe, \texttt{GET /api/messages/\{utilisateurId\}}. Plusieurs raisons
+m'ont fait préférer REST au WebSocket pour le charger.
+
+D'abord, une URL dit précisément ce que l'on demande, et ses paramètres \texttt{avant} et
+\texttt{limite} suffisent pour remonter la conversation page par page. Sur le WebSocket, il
+aurait fallu inventer un petit protocole de questions et de réponses, avec des identifiants
+pour relier chaque réponse à sa question et une façon de signaler les erreurs. HTTP fournit
+déjà tout cela. \texttt{GET} est une lecture sans effet de bord, qu'on peut relancer sans
+risque, et les codes 200, 401 ou 404 sont compris par n'importe quel outil, de Postman à curl.
+
+Ensuite, une réponse \texttt{GET} peut être mise en cache par le navigateur ou par un proxy.
+C'est utile pour les pages anciennes d'une conversation, qui ne changent plus, alors qu'un flux
+WebSocket ne se met jamais en cache. Enfin, l'historique peut se charger à tout moment, même
+avant que le canal soit ouvert, par exemple quand un appareil se reconnecte. Le WebSocket garde
+ainsi un seul rôle, celui pour lequel il est fait : pousser les nouveaux événements en direct.
+
+\subsection{Que faire si le destinataire n'est pas connecté au moment de l'envoi ?}
+
+La règle de départ est simple : un message ne doit jamais se perdre. Pour la respecter, je me
+suis inspiré de la façon dont Kafka conserve les événements. Kafka écrit chaque événement dans
+un journal persistant, et chaque consommateur retient sa position de lecture, son
+\emph{offset}. Un consommateur absent ne perd donc rien, il reprend là où il s'était arrêté.
+
+Dans mon serveur, la base joue le rôle du journal, puisque chaque message y est écrit avant
+toute tentative de livraison. L'état du message joue le rôle de l'offset. Il reste à
+\texttt{ENVOYE} tant que le client du destinataire n'a pas confirmé l'avoir reçu. Quand le
+destinataire se reconnecte, le serveur lui envoie automatiquement tous ses messages encore à
+\texttt{ENVOYE}, dans l'ordre où ils sont arrivés.
+
+Le point important, c'est que le message ne passe à \texttt{LIVRE} qu'après l'accusé du
+client, et non au moment où le serveur l'envoie. Si la connexion coupe en plein envoi, le
+message sera renvoyé à la reconnexion. C'est la garantie \og au moins une fois\fg{} d'un
+consommateur Kafka qui ne valide son offset qu'après avoir traité l'événement. Elle a un prix :
+si c'est l'accusé qui se perd, le message arrive deux fois, et le client élimine alors le
+doublon grâce à l'identifiant du message. J'ai aussi envisagé une simple file d'attente en
+mémoire, plus facile à écrire, mais un redémarrage du serveur l'aurait vidée. C'est
+précisément ce que le modèle de Kafka évite.
+
+\section{Fonctionnalités bonus}
+
+J'ai choisi deux bonus. Le premier est un accusé de réception complet. L'expéditeur voit une
+coche quand son message est envoyé, deux coches quand il est arrivé sur l'appareil du
+destinataire, et deux coches colorées quand il a été lu. Ces coches se mettent à jour en
+direct, sur tous ses appareils. Un message compte comme lu quand la conversation est ouverte
+et que la page est visible à l'écran. Plutôt que d'envoyer un événement par message, le client
+en envoie un seul qui signifie \og j'ai tout lu jusqu'au message~\emph{N}\fg{}. Un état ne
+recule jamais, et seul le vrai destinataire peut marquer un message comme lu.
+
+Le second est l'indicateur \og untel est en train d'écrire\ldots\fg{}. Il est relayé en
+direct mais jamais enregistré, parce qu'il n'a d'intérêt que sur le moment. Pour ne pas
+inonder le serveur, le client ne l'envoie pas à chaque touche : il le signale au début de la
+saisie, le renouvelle toutes les 2,5~secondes, puis annonce la fin. De l'autre côté,
+l'indicateur disparaît tout seul après 5~secondes, au cas où l'application se fermerait en
+pleine frappe.
+
+Ces deux bonus m'ont surtout obligé à distinguer ce qui mérite d'être enregistré. L'état de
+lecture doit survivre à une déconnexion, il est donc en base. L'indicateur de saisie ne vaut
+plus rien cinq secondes plus tard, il ne fait que traverser le canal temps réel.
+
+\section{Tests et vérifications}
+
+\begin{table}[ht]
+\centering\small
+\caption{Stratégie de test et résultats.}
+\label{tab:tests}
+\begin{tabularx}{\linewidth}{@{}P{3.4cm}LP{3.6cm}@{}}
+\toprule
+Niveau & Outils & Résultat \\
+\midrule
+Intégration du serveur & JUnit, MockMvc, Testcontainers (vrai PostgreSQL), clients WebSocket réels & 55 tests verts \\
+Sécurité & Jeton absent, expiré, signature altérée, charge modifiée, jeton non signé, CORS, origine & tous refusés en 401 ou 403 \\
+API REST manuelle & Collection Postman versionnée, exécutée avec Newman & 15 requêtes, 26 assertions, 0 échec \\
+Canal à deux clients & Script Node jouant le scénario de l'énoncé & 7 vérifications sur 7 \\
+Interfaces & Chrome piloté par Playwright, client bureau et mobile émulé & 18 vérifications sur 18 \\
+Conditions réelles & Téléphone et ordinateur sur le même réseau Wi-Fi & scénario complet réussi \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Difficultés rencontrées}
+
+Le premier vrai blocage est venu du filtre JWT. Je l'avais déclaré comme composant Spring, et
+Spring Boot l'enregistrait alors une deuxième fois, comme filtre de servlet, en dehors de la
+chaîne de sécurité. Il s'exécutait trop tôt, puis était ignoré dans la chaîne, si bien que
+toutes les requêtes étaient refusées. Il est maintenant créé uniquement dans la configuration
+de sécurité.
+
+Les règles CORS, elles, n'étaient tout simplement pas appliquées. Spring Security cherche un
+bean qui s'appelle exactement \texttt{corsConfigurationSource}, et le mien portait un autre
+nom. Ce sont les tests CORS qui l'ont révélé. Depuis, les règles sont passées explicitement à
+la chaîne de sécurité.
+
+La limite de taille des trames WebSocket a aussi résisté. Le composant prévu pour la fixer a
+besoin d'un vrai conteneur WebSocket, qui n'existe pas dans les tests simulés, et ces tests
+échouaient tous. J'applique donc la limite à chaque connexion, au moment où elle s'ouvre.
+
+Côté bibliothèques, Spring Boot~4 utilise Jackson~3, où plusieurs méthodes ont changé de nom,
+alors que la bibliothèque JWT reprise du TP2 dépend encore de Jackson~2. Les deux versions
+cohabitent, Spring Boot continuant à gérer Jackson~2.
+
+Deux dernières difficultés sont apparues avec le vrai téléphone. Son navigateur complétait
+l'adresse en \texttt{https://}, alors que le serveur de démonstration fonctionne en simple HTTP
+sur le réseau local, d'où une erreur \texttt{ERR\_SSL\_PROTOCOL\_ERROR}. Il suffit d'ouvrir
+l'adresse complète en \texttt{http://}, et c'est justement ce que fait le QR code de la
+section~\ref{sec:demo}. En production, un proxy se chargerait du HTTPS et du WSS.
+
+Par ailleurs, certains Wi-Fi d'école empêchent deux appareils de communiquer entre eux. Mon
+plan~B est le partage de connexion du téléphone : l'ordinateur s'y connecte, et les deux
+appareils se retrouvent sur le même réseau privé, sans même avoir besoin d'Internet.
+
+\section{Démonstration}
+\label{sec:demo}
+
+Le scénario de l'énoncé se joue en quelques minutes. Sur l'ordinateur, j'ouvre le client
+bureau et je me connecte avec un premier utilisateur. Sur le téléphone, je scanne le QR code
+affiché par l'ordinateur (figure~\ref{fig:qr}), ce qui ouvre directement le client mobile, et
+je me connecte avec un second utilisateur. Un message envoyé d'un côté apparaît aussitôt de
+l'autre, avec ses coches (figure~\ref{fig:demo}). Si je me déconnecte de l'ordinateur puis que
+je me reconnecte, tout l'historique est toujours là.
+
+\begin{figure}[ht]
+\centering
+\begin{subfigure}[b]{0.2\linewidth}
+  \centering
+  \capturetelephone{6.3cm}
+  \caption{Téléphone}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.78\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{figures/bureau.png}
+  \caption{Ordinateur}
+\end{subfigure}
+\caption{La même conversation sur les deux appareils, avec un message visible sur chacun.}
+\label{fig:demo}
+\end{figure}
+
+Le QR code (décision D-018) est généré par le petit serveur qui distribue les pages. Il
+s'affiche dans son terminal et derrière le bouton \og Ouvrir sur le téléphone\fg{} du client
+bureau. Il contient seulement l'adresse de la page, jamais de jeton. Comme il est recalculé à
+chaque affichage, il reste valable si l'ordinateur change de réseau, par exemple en passant du
+Wi-Fi de l'école au partage de connexion.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=4.6cm]{figures/qr-dialogue.png}
+\caption{Le QR code affiché par le client bureau. Il ne contient que l'adresse du client
+mobile sur le réseau local.}
+\label{fig:qr}
+\end{figure}
+
+\section{Limites et perspectives}
+
+Ce projet reste une démonstration, et il manquerait plusieurs choses pour une vraie mise en
+production. Tout circule en HTTP et WS sur le réseau local. Il faudrait placer un proxy inverse
+devant le serveur pour terminer le HTTPS et le WSS avec un certificat, sans rien changer au
+code. Le registre des connexions, lui, est propre à une instance du serveur. Avec plusieurs
+instances, un destinataire connecté sur une autre ne serait pas joignable sans un intermédiaire
+partagé, comme Redis, Kafka ou un courtier de messages.
+
+Côté sécurité, un JWT ne peut pas être révoqué avant son expiration, et une connexion WebSocket
+déjà ouverte survit à l'expiration de son jeton. La durée courte d'une heure limite le risque.
+Les étapes suivantes seraient un jeton de renouvellement et une liste de révocation. Enfin,
+chaque tentative de connexion coûte 19~Mio de mémoire à cause d'Argon2id. Sans limitation de
+débit sur le login et sur l'envoi de messages, quelqu'un pourrait saturer le serveur assez
+facilement.
+
+\section{Conclusion}
+
+Ce projet m'a permis d'assembler dans une seule application l'essentiel de ce que nous avons
+vu dans le module : REST pour les opérations ponctuelles et l'historique, WebSocket pour le
+temps réel, JWT pour authentifier les deux canaux, et PostgreSQL pour ne rien perdre. L'idée
+qui m'a guidé du début à la fin, c'est que le serveur est le seul point de passage et la seule
+source de vérité. C'est lui qui décide de l'expéditeur et de la date, il enregistre avant de
+transmettre, et il rattrape ceux qui étaient absents. Voir les messages passer pour de vrai
+entre mon téléphone et mon ordinateur, avec les coches qui changent en direct, a été la
+meilleure preuve que l'ensemble tient debout. Si je devais continuer, je commencerais par le
+HTTPS et la limitation de débit.
+
+\end{document}
