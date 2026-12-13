@@ -19,7 +19,6 @@ clients/desktop/   client « bureau »  (HTML, CSS, JavaScript)
 scripts/           outillage : serveur des clients avec QR code, scénario à deux clients
 postman/           collection de tests manuels
 rapport/           rapport en LaTeX (rapport.tex, figures/), compilé par « tectonic rapport.tex »
-docs/decisions/    décisions d'architecture (ADR D-001 à D-018)
 ```
 
 ## Prérequis
