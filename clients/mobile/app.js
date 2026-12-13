@@ -265,15 +265,18 @@ function afficherContacts() {
     bouton.type = "button";
     bouton.addEventListener("click", () => ouvrirConversation(contact.id));
 
-    const pastille = document.createElement("span");
-    pastille.className = "pastille" + (contact.connecte ? " en-ligne" : "");
+    // Avatar : initiale sur fond coloré (teinte propre à chaque utilisateur), point vert en ligne.
+    const avatar = document.createElement("span");
+    avatar.className = "avatar" + (contact.connecte ? " en-ligne" : "");
+    avatar.textContent = contact.username.charAt(0).toUpperCase();
+    avatar.style.setProperty("--teinte", (contact.id * 67) % 360);
     const nom = document.createElement("span");
     nom.className = "nom";
     nom.textContent = contact.username;
     const presence = document.createElement("span");
-    presence.className = "presence";
+    presence.className = "presence" + (etat.saisies.has(contact.id) ? " ecrit" : "");
     presence.textContent = etat.saisies.has(contact.id) ? "écrit…" : contact.connecte ? "en ligne" : "hors ligne";
-    bouton.append(pastille, nom, presence);
+    bouton.append(avatar, nom, presence);
 
     if (contact.nonLus > 0) {
       const badge = document.createElement("span");

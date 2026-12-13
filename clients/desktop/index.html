@@ -12,6 +12,9 @@
   <!-- Connexion ou création de compte -->
   <main id="vue-connexion" class="vue-connexion">
     <form id="formulaire-connexion" class="carte" novalidate>
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg>
+      </div>
       <h1>Messagerie</h1>
       <p class="sous-titre">Client bureau</p>
       <label for="champ-username">Nom d'utilisateur</label>
@@ -24,6 +27,7 @@
         <button type="submit" class="principal">Se connecter</button>
       </div>
     </form>
+    <button type="button" class="lien ouvrir-telephone" hidden>Ouvrir sur le téléphone (QR code)</button>
   </main>
 
   <!-- Application : contacts à gauche, conversation à droite -->
@@ -39,6 +43,9 @@
       <h2>Contacts</h2>
       <ul id="liste-contacts" class="contacts"></ul>
       <p id="aucun-contact" class="vide" hidden>Aucun autre utilisateur pour l'instant.</p>
+      <footer class="pied-contacts">
+        <button type="button" class="lien ouvrir-telephone" hidden>Ouvrir sur le téléphone (QR code)</button>
+      </footer>
     </aside>
 
     <section class="panneau-conversation">
@@ -61,6 +68,14 @@
       </div>
     </section>
   </div>
+
+  <!-- QR code du client mobile (D-018) : le téléphone le scanne au lieu de taper l'adresse -->
+  <dialog id="dialogue-telephone" class="dialogue-telephone">
+    <h2>Ouvrir sur le téléphone</h2>
+    <p>Sur le même réseau, scanner avec l'appareil photo :</p>
+    <div id="qr-codes"></div>
+    <form method="dialog"><button class="principal">Fermer</button></form>
+  </dialog>
 
   <script src="app.js"></script>
 </body>

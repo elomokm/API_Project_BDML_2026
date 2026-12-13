@@ -244,12 +244,10 @@ function dessinerContacts() {
     if (contact.id === session.selection) bouton.setAttribute("aria-current", "true");
     bouton.addEventListener("click", () => selectionner(contact.id));
 
-    const pastille = document.createElement("span");
-    pastille.className = "pastille" + (contact.connecte ? " en-ligne" : "");
     const nom = document.createElement("span");
     nom.className = "nom";
     nom.textContent = contact.username;
-    bouton.append(pastille, nom);
+    bouton.append(avatar(contact), nom);
     if (session.ecrivent.has(contact.id)) {
       const ecrit = document.createElement("span");
       ecrit.className = "ecrit";
@@ -267,6 +265,15 @@ function dessinerContacts() {
     liste.append(ligne);
   }
   el("aucun-contact").hidden = tries.length > 0;
+}
+
+/** Initiale sur fond coloré (teinte propre à chaque utilisateur), point vert s'il est en ligne. */
+function avatar(contact) {
+  const pastille = document.createElement("span");
+  pastille.className = "avatar" + (contact.connecte ? " en-ligne" : "");
+  pastille.textContent = contact.username.charAt(0).toUpperCase();
+  pastille.style.setProperty("--teinte", (contact.id * 67) % 360);
+  return pastille;
 }
 
 function dessinerEntete() {
@@ -362,6 +369,36 @@ function fermerSession() {
   el("vue-application").hidden = true;
   el("vue-connexion").hidden = false;
 }
+
+// QR code du client mobile (D-018), fourni par le serveur des pages (même origine, sans
+// CORS). S'il est indisponible (paquet qrcode absent, page servie autrement), les boutons
+// restent masqués : la démonstration reste possible en tapant l'adresse.
+
+async function preparerAccesMobile() {
+  try {
+    const acces = await (await fetch("/acces-mobile.json")).json();
+    if (!acces.length) return;
+    el("qr-codes").replaceChildren(...acces.map(({ url, image }) => {
+      const figure = document.createElement("figure");
+      const qr = document.createElement("img");
+      qr.src = image;
+      qr.alt = `QR code de ${url}`;
+      qr.width = qr.height = 220;
+      const legende = document.createElement("figcaption");
+      legende.textContent = url;
+      figure.append(qr, legende);
+      return figure;
+    }));
+    for (const bouton of document.querySelectorAll(".ouvrir-telephone")) {
+      bouton.hidden = false;
+      bouton.addEventListener("click", () => el("dialogue-telephone").showModal());
+    }
+  } catch {
+    // Pas de QR code : rien à afficher.
+  }
+}
+
+preparerAccesMobile();
 
 // Interactions
 
