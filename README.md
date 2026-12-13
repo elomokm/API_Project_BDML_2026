@@ -74,6 +74,8 @@ cd server
 
 Les tests démarrent leur propre PostgreSQL jetable (Testcontainers) : Docker doit être
 lancé, mais la base de développement n'est jamais touchée.
+Ils lisent en revanche le secret `JWT_SECRET` du `.env` : l'étape 1 est nécessaire avant
+de les lancer.
 
 ### Scénario à deux clients (WebSocket)
 
