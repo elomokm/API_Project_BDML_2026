@@ -14,14 +14,19 @@ message, l'enregistre en base, puis le pousse au destinataire s'il est en ligne.
 
 ```
 server/            serveur Spring Boot (API REST, WebSocket, sécurité)
-clients/mobile/    client « mobile »   (à venir)
-clients/desktop/   client « bureau »   (à venir)
+clients/mobile/    client « mobile » (HTML, CSS, JavaScript)
+clients/desktop/   client « bureau »  (HTML, CSS, JavaScript)
+scripts/           outillage : serveur des clients avec QR code, scénario à deux clients
+postman/           collection de tests manuels
+rapport/           rapport en LaTeX (rapport.tex, figures/), compilé par « tectonic rapport.tex »
+docs/decisions/    décisions d'architecture (ADR D-001 à D-018)
 ```
 
 ## Prérequis
 
 - Java 17
 - Docker (base PostgreSQL et tests)
+- Node 22 ou plus (serveur des clients, scénario de test)
 
 Maven n'a pas besoin d'être installé : le projet embarque le wrapper `mvnw`.
 
@@ -30,7 +35,7 @@ Maven n'a pas besoin d'être installé : le projet embarque le wrapper `mvnw`.
 ### 1. Configuration (une seule fois)
 
 ```bash
-cp .env.example .env
+cp -n .env.example .env   # -n : n'écrase jamais un .env déjà rempli
 ```
 
 Puis, dans `.env`, choisir un mot de passe pour la base et générer le secret de signature
@@ -141,6 +146,7 @@ d'écrire », relayé en direct mais jamais enregistré.
 ### Clients
 
 ```bash
+npm install --prefix scripts   # une seule fois : paquet qrcode (D-018)
 node scripts/serveur-clients.mjs
 ```
 
@@ -149,6 +155,12 @@ Le script sert les deux clients sur le port 8081 et affiche les adresses à ouvr
 - **client bureau** : `http://localhost:8081/desktop/` sur l'ordinateur ;
 - **client mobile** : `http://<adresse IP de l'ordinateur>:8081/mobile/` sur le téléphone,
   connecté au même Wi-Fi.
+
+Pour éviter de taper l'adresse sur le téléphone, un **QR code** du client mobile est affiché
+dans le terminal, sur la page `http://localhost:8081/` et dans le client bureau (bouton
+« Ouvrir sur le téléphone »). Il suffit de le scanner avec l'appareil photo. Le QR code ne
+contient que l'adresse de la page, aucun jeton. Sans `npm install`, tout fonctionne, sans QR
+code.
 
 Si le Wi-Fi isole les appareils entre eux (fréquent sur les réseaux d'école ou
 d'entreprise), activer le partage de connexion du téléphone et y connecter l'ordinateur.
@@ -162,7 +174,8 @@ règlent avec la variable `APP_ORIGINES`.
 
 1. `docker compose up -d`, lancer le serveur, puis `node scripts/serveur-clients.mjs`.
 2. Ordinateur : ouvrir le client bureau, créer ou connecter l'utilisateur 1.
-3. Téléphone : ouvrir le client mobile, créer ou connecter l'utilisateur 2.
+3. Téléphone : scanner le QR code (bouton « Ouvrir sur le téléphone » du client bureau),
+   puis créer ou connecter l'utilisateur 2.
 4. Envoyer un message de chaque côté : il apparaît immédiatement sur l'autre appareil.
 5. Se déconnecter sur l'ordinateur, puis se reconnecter : l'historique complet est visible.
 
@@ -178,3 +191,5 @@ Pour repartir d'une base vide avant la démonstration : `docker compose down -v`
 - [x] Canal WebSocket
 - [x] Clients mobile et bureau
 - [x] Fonctionnalités bonus (accusé de réception, indicateur de saisie)
+- [x] QR code d'accès au client mobile, finitions de l'interface
+- [ ] Rapport final et soutenance

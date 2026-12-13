@@ -1,0 +1,12 @@
+{
+  "name": "messagerie-outillage",
+  "private": true,
+  "description": "Outillage de la démonstration : serveur des pages clientes (D-015) et QR code d'accès au client mobile (D-018).",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4"
+  }
+}

@@ -14,4 +14,12 @@ docs/enonce.pdf
 .metals/
 *.iml
 
-# Les règles propres à la stack (build, dépendances) seront ajoutées après D-001
+# Dépendances de l'outillage (D-018) : réinstallées par « npm install --prefix scripts »
+node_modules/
+
+# Rapport : fichiers intermédiaires de LaTeX et verrous de Word
+rapport/*.aux
+rapport/*.log
+rapport/*.out
+rapport/*.synctex.gz
+~$*
